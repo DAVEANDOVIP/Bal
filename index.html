@@ -88,6 +88,46 @@ function mix(){if(!ac||!mine)return;const fin=step>=stops.length-1;let top=0;
 SPOTS.forEach(([k,z])=>{const t=Math.min(1,Math.max(0,(Math.abs(me.z-z)-NEAR)/(FAR-NEAR))),v=fin?0:(1-t)*(1-t);top=Math.max(top,v);if(v>0||lanes[k])setVol(k,v)});
 setVol('calle',fin?0:.6*(1-top*.9))}
 let player,syncTimer,syncing=false,step=0,open=false,other=null,mate=null,mateKey='';
+const PRESENCE_STORE='caminando-juntos-presence-v1';
+let presenceChannel=null;
+function fallbackPartner(){
+  const role=player==='davo'?'mysh':'davo';
+  return {role,x:players[role].x,z:8,yaw:0,motion:'idle',offering:'',lit:false};
+}
+function readLocalPresence(){
+  try{
+    const record=JSON.parse(localStorage.getItem(PRESENCE_STORE)||'{}');
+    const partner=record[player==='davo'?'mysh':'davo'];
+    if(partner&&Date.now()-partner.updatedAt<15000){
+      return {...partner,role:player==='davo'?'mysh':'davo'};
+    }
+  }catch{}
+  return null;
+}
+function publishLocalPresence(){
+  if(!player)return;
+  try{
+    const record=JSON.parse(localStorage.getItem(PRESENCE_STORE)||'{}');
+    record[player]={role:player,x:+me.x.toFixed(3),z:+me.z.toFixed(3),yaw:me.yaw,motion:me.motion,offering:me.o,lit:me.lit,updatedAt:Date.now()};
+    localStorage.setItem(PRESENCE_STORE,JSON.stringify(record));
+  }catch{}
+  try{presenceChannel?.postMessage({role:player,x:+me.x.toFixed(3),z:+me.z.toFixed(3),yaw:me.yaw,motion:me.motion,offering:me.o,lit:me.lit,updatedAt:Date.now()})}catch{}
+}
+function setupLocalPresence(){
+  if(presenceChannel)return;
+  try{
+    presenceChannel=new BroadcastChannel(PRESENCE_STORE);
+    presenceChannel.onmessage=event=>{
+      const partner=event.data;
+      if(player&&partner?.role=== (player==='davo'?'mysh':'davo'))showPartner(partner,'Modo local · '+players[partner.role].n+' está contigo');
+    };
+  }catch{}
+  window.addEventListener('storage',event=>{
+    if(event.key!==PRESENCE_STORE||!player)return;
+    const partner=readLocalPresence();
+    if(partner)showPartner(partner,'Modo local · '+players[partner.role].n+' está contigo');
+  });
+}
 const hearts=[],flames=[],dancers=[];
 const sc=new T.Scene();sc.background=new T.Color('#2a2358');sc.fog=new T.Fog('#2a2358',30,110);
 const cam=new T.PerspectiveCamera(60,1,.1,300),rd=new T.WebGLRenderer({antialias:true});
@@ -189,6 +229,15 @@ async function syncPresence(){
   if(syncing||document.hidden)return;
   syncing=true;
   let delay=160;
+  publishLocalPresence();
+  const localPartner=readLocalPresence();
+  if(location.hostname.endsWith('github.io')||location.protocol==='file:'){
+    const partner=localPartner||fallbackPartner();
+    showPartner(partner,localPartner?`Modo local · ${partner.n||players[partner.role].n} está contigo`:`Modo local · Esperando al compañero…`);
+    syncing=false;
+    syncTimer=setTimeout(syncPresence,250);
+    return;
+  }
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),5000);
   try{
@@ -201,7 +250,8 @@ async function syncPresence(){
     showPartner(partner);
     if(!partner)delay=1000;
   }catch{
-    showPartner(null,'Sin conexión. Reconectando…');
+    const partner=readLocalPresence()||fallbackPartner();
+    showPartner(partner,readLocalPresence()?`Modo local · ${players[partner.role].n} está contigo`:`Modo local · Esperando al compañero…`);
     delay=1000;
   }finally{
     clearTimeout(timeout);
@@ -216,6 +266,8 @@ function start(role){
   $('start').hidden=true;
   $('game').hidden=false;
   mine=person(me.c,me.n);
+  setupLocalPresence();
+  showPartner(fallbackPartner(),'Modo local · Esperando al compañero…');
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(Audio)try{ac=new Audio();ac.resume().catch(()=>{})}catch{}
   syncPresence();
