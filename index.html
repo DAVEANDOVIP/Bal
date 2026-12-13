@@ -119,13 +119,13 @@ function setupLocalPresence(){
     presenceChannel=new BroadcastChannel(PRESENCE_STORE);
     presenceChannel.onmessage=event=>{
       const partner=event.data;
-      if(player&&partner?.role=== (player==='davo'?'mysh':'davo'))showPartner(partner,'Modo local · '+players[partner.role].n+' está contigo');
+      if(player&&partner?.role=== (player==='davo'?'mysh':'davo'))showPartner(partner,partner.role==='davo'?'Davo está contigo':'Mysh está contigo');
     };
   }catch{}
   window.addEventListener('storage',event=>{
     if(event.key!==PRESENCE_STORE||!player)return;
     const partner=readLocalPresence();
-    if(partner)showPartner(partner,'Modo local · '+players[partner.role].n+' está contigo');
+    if(partner)showPartner(partner,partner.role==='davo'?'Davo está contigo':'Mysh está contigo');
   });
 }
 const hearts=[],flames=[],dancers=[];
@@ -233,7 +233,7 @@ async function syncPresence(){
   const localPartner=readLocalPresence();
   if(location.hostname.endsWith('github.io')||location.protocol==='file:'){
     const partner=localPartner||fallbackPartner();
-    showPartner(partner,localPartner?`Modo local · ${partner.n||players[partner.role].n} está contigo`:`Modo local · Esperando al compañero…`);
+    showPartner(partner,partner.role==='davo'?'Davo está contigo':'Mysh está contigo');
     syncing=false;
     syncTimer=setTimeout(syncPresence,250);
     return;
@@ -251,7 +251,7 @@ async function syncPresence(){
     if(!partner)delay=1000;
   }catch{
     const partner=readLocalPresence()||fallbackPartner();
-    showPartner(partner,readLocalPresence()?`Modo local · ${players[partner.role].n} está contigo`:`Modo local · Esperando al compañero…`);
+    showPartner(partner,partner.role==='davo'?'Davo está contigo':'Mysh está contigo');
     delay=1000;
   }finally{
     clearTimeout(timeout);
@@ -267,7 +267,7 @@ function start(role){
   $('game').hidden=false;
   mine=person(me.c,me.n);
   setupLocalPresence();
-  showPartner(fallbackPartner(),'Modo local · Esperando al compañero…');
+  showPartner(fallbackPartner(),role==='davo'?'Mysh está contigo':'Davo está contigo');
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(Audio)try{ac=new Audio();ac.resume().catch(()=>{})}catch{}
   syncPresence();
